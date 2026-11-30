@@ -228,7 +228,7 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
             _, pm2, _ = board.record.get(board.moves - 2)
             if pm1 == PASS and pm2 == PASS:
                 expand_threshold = 10000000
-
+                
         if self.node[current_index].children_visits[next_index] \
             + self.node[current_index].children_virtual_loss[next_index] < expand_threshold + 1:
             if self.node[current_index].children_index[next_index] == NOT_EXPANDED:
@@ -378,9 +378,12 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
                         considered_visit,
                     )
 
-            # この段階で予約した探索をまとめて評価する。
-            if self.batch_queue.node_index:
-                self.process_mini_batch(search_board, use_logit=True)
+                # この段階で予約した探索をまとめて評価する。
+                if self.batch_queue.node_index:
+                    self.process_mini_batch(search_board, use_logit=True)
+
+                if root.virtual_loss != 0:
+                    raise RuntimeError("Pending root simulations remain after round")
 
             # 次の段階は、今回増えた回数から開始する。
             visit_offset += num_rounds
@@ -414,14 +417,12 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
 
         self.node[current_index].add_virtual_loss(next_index)
 
-        if self.node[current_index].children_visits[next_index] < 1:
-            # ニューラルネットワークの計算
+        next_node_index = current_node.get_child_index(next_index)
+
+        if next_node_index == NOT_EXPANDED:
+            next_node_index = self.expand_node(board, color)
+            current_node.set_child_index(next_index, next_node_index)
             input_plane = generate_input_planes(board, color)
-            next_node_index = self.node[current_index].get_child_index(next_index)
             self.batch_queue.push(input_plane, path, next_node_index)
         else:
-            if self.node[current_index].get_child_index(next_index) == NOT_EXPANDED:
-                child_index = self.expand_node(board, color)
-                self.node[current_index].set_child_index(next_index, child_index)
-            next_node_index = self.node[current_index].get_child_index(next_index)
             self.search_sequential_halving(board, color, next_node_index, path, count_threshold)
