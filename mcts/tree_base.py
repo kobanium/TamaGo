@@ -21,8 +21,12 @@ class MCTSTreeBase:
             self,
             tree_size: int = MCTS_TREE_SIZE,
             batch_size: int = NN_BATCH_SIZE,
-            cgos_mode: bool = False
+            cgos_mode: bool = False,
+            pass_value_penalty: float = 0.0,
     ):
+        if pass_value_penalty < 0:
+            raise ValueError("pass_value_penalty must be non-negative")
+        self.pass_value_penalty = pass_value_penalty
         self.node = [MCTSNode() for i in range(tree_size)]
         self.num_nodes = 0
         self.root = 0
@@ -50,14 +54,15 @@ class MCTSTreeBase:
             self.node.extend([MCTSNode() for i in range(tree_size)])
             sys.stderr.write(f"Tree is full. Allocate new space {tree_size} -> {len(self.node)}\n")
 
-        candidates = board.get_all_legal_pos(color)
-        candidates = [candidate for candidate in candidates \
+        legal_pos = board.get_all_legal_pos(color)
+        candidates = [candidate for candidate in legal_pos \
             if (board.check_self_atari_stone(candidate, color) < 7) \
                 and not board.is_complete_eye(candidate, color)]
         candidates.append(PASS)
 
         policy = get_tentative_policy(candidates)
         self.node[node_index].expand(policy)
+        self.node[node_index].pass_value_penalty = self.pass_value_penalty
 
         self.num_nodes += 1
         return node_index

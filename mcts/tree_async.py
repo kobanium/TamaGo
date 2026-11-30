@@ -497,20 +497,19 @@ class MCTSTreeAsync(MCTSTreeBase):  # pylint: disable=R0902
 
         self.node[current_index].add_virtual_loss(next_index)
 
-        if self.node[current_index].children_visits[next_index] < 1:
+        next_node_index = current_node.get_child_index(next_index)
+
+        if next_node_index == NOT_EXPANDED:
+            next_node_index = self.expand_node(board, color)
+            current_node.set_child_index(next_index, next_node_index)
+
             # ニューラルネットワークの計算
             input_plane = generate_input_planes(board, color)
-            next_node_index = self.node[current_index].get_child_index(next_index)
-            # self.batch_queue.push(input_plane, path, next_node_index)
             policy, value = await self.nneval.push_eval(input_plane)
             self.apply_policy_and_value(
                 board, policy, value, path, next_node_index, use_logit=True
             )
         else:
-            if self.node[current_index].get_child_index(next_index) == NOT_EXPANDED:
-                child_index = self.expand_node(board, color)
-                self.node[current_index].set_child_index(next_index, child_index)
-            next_node_index = self.node[current_index].get_child_index(next_index)
             await self.search_sequential_halving(
                 board, color, next_node_index, path, count_threshold
             )
