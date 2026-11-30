@@ -7,7 +7,7 @@ import numpy as np
 import torch
 
 from board.coordinate import Coordinate
-from board.constant import BOARD_SIZE
+from board.constant import BOARD_SIZE, PASS
 from board.go_board import GoBoard
 from common.print_console import print_err
 from mcts.constant import NOT_EXPANDED, C_VISIT, C_SCALE
@@ -28,6 +28,7 @@ class MCTSNode: # pylint: disable=R0902, R0904
         Args:
             num_actions (int, optional): 候補手の最大数. Defaults to MAX_ACTIONS.
         """
+        self.pass_value_penalty = 0.0
         self.node_visits = 0
         self.virtual_loss = 0
         self.node_value_sum = 0.0
@@ -311,6 +312,15 @@ class MCTSNode: # pylint: disable=R0902, R0904
         return np.where(visited, q, mixed_value)
 
 
+    def calculate_selection_q_value(self) -> np.ndarray:
+        """選択・教師Policy用のQ。実測ValueやMixed Valueは変更しない。"""
+        q = self.calculate_completed_q_value().copy()
+        for index in range(self.num_children):
+            if self.action[index] == PASS:
+                q[index] -= self.pass_value_penalty
+        return q
+
+
     def calculate_improved_policy(self) -> np.ndarray:
         """Improved Policyを計算する。
 
@@ -320,7 +330,7 @@ class MCTSNode: # pylint: disable=R0902, R0904
         max_visit = np.max(self.children_visits)
 
         sigma_base = (C_VISIT + max_visit) * C_SCALE
-        completed_q_value = self.calculate_completed_q_value()
+        completed_q_value = self.calculate_selection_q_value()
 
         improved_logits = self.children_policy[:self.num_children] + sigma_base * completed_q_value
 
@@ -394,7 +404,7 @@ class MCTSNode: # pylint: disable=R0902, R0904
                 f"counts={counts.tolist()}"
             )
 
-        completed_q = self.calculate_completed_q_value()
+        completed_q = self.calculate_selection_q_value()
 
         # この段階の評価が完了するまでは確定値を使用する。
         sigma_base = (C_VISIT + int(np.max(visits))) * C_SCALE
@@ -434,7 +444,7 @@ class MCTSNode: # pylint: disable=R0902, R0904
         # Sequential Halvingで最後まで残った候補に限定する。
         candidate_indices = np.flatnonzero(visits == max_visits)
 
-        completed_q = self.calculate_completed_q_value()
+        completed_q = self.calculate_selection_q_value()
 
         sigma_base = (C_VISIT + max_visits) * C_SCALE
 

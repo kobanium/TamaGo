@@ -27,15 +27,17 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
     """モンテカルロ木探索の実装クラス。
     """
     def __init__(self, network: DualNet, tree_size: int=MCTS_TREE_SIZE, \
-        batch_size: int=NN_BATCH_SIZE, cgos_mode: bool=False):
+        batch_size: int=NN_BATCH_SIZE, cgos_mode: bool=False, pass_value_penalty: float=0.0):
         """MCTSTreeクラスのコンストラクタ。
 
         Args:
+            pass_value_penalty (float): Gumbel探索でパスのQから差し引く値。
             network (DualNet): 使用するニューラルネットワーク。
             tree_size (int, optional): 木を構成するノードの最大個数。デフォルトは65536。
             batch_size (int, optional): ニューラルネットワークの前向き伝搬処理のミニバッチサイズ。デフォルトはNN_BATCH_SIZE。
         """
-        super().__init__(tree_size=tree_size, batch_size=batch_size, cgos_mode=cgos_mode)
+        super().__init__(tree_size=tree_size, batch_size=batch_size,
+                         cgos_mode=cgos_mode, pass_value_penalty=pass_value_penalty)
         self.network = network
         self.batch_queue = BatchQueue()
 
@@ -263,8 +265,6 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
             for i, pos in enumerate(board.onboard_pos):
                 policy_dict[pos] = policy[i]
             policy_dict[PASS] = policy[board.get_board_size() ** 2]
-            if use_logit:
-                policy_dict[PASS] -= 0.5
             policy_data.append(policy_dict)
 
         for policy, value_dist, path, node_index in zip(policy_data, \

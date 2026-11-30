@@ -38,15 +38,18 @@ class MCTSTreeAsync(MCTSTreeBase):  # pylint: disable=R0902
         tree_size: int = MCTS_TREE_SIZE,
         batch_size: int = NN_BATCH_SIZE,
         cgos_mode: bool = False,
+        pass_value_penalty: float = 0.0,
     ):
         """MCTSTreeクラスのコンストラクタ。
 
         Args:
+            pass_value_penalty (float): Gumbel探索でパスのQから差し引く値。
             network (DualNet): 使用するニューラルネットワーク。
             tree_size (int, optional): 木を構成するノードの最大個数。デフォルトは65536。
             batch_size (int, optional): ニューラルネットワークの前向き伝搬処理のミニバッチサイズ。デフォルトはNN_BATCH_SIZE。
         """
-        super().__init__(tree_size=tree_size, batch_size=batch_size, cgos_mode=cgos_mode)
+        super().__init__(tree_size=tree_size, batch_size=batch_size,
+                         cgos_mode=cgos_mode, pass_value_penalty=pass_value_penalty)
         self.nneval = nneval
 
     async def _initialize_search(self, board: GoBoard, color: Stone) -> None:
@@ -377,7 +380,7 @@ class MCTSTreeAsync(MCTSTreeBase):  # pylint: disable=R0902
                 )
 
             # 段階開始時の評価で候補を固定する。
-            completed_q = root.calculate_completed_q_value()
+            completed_q = root.calculate_selection_q_value()
 
             sigma_base = (C_VISIT + int(np.max(visits))) * C_SCALE
 
@@ -500,7 +503,9 @@ class MCTSTreeAsync(MCTSTreeBase):  # pylint: disable=R0902
             next_node_index = self.node[current_index].get_child_index(next_index)
             # self.batch_queue.push(input_plane, path, next_node_index)
             policy, value = await self.nneval.push_eval(input_plane)
-            self.apply_policy_and_value(board, policy, value, path, next_node_index)
+            self.apply_policy_and_value(
+                board, policy, value, path, next_node_index, use_logit=True
+            )
         else:
             if self.node[current_index].get_child_index(next_index) == NOT_EXPANDED:
                 child_index = self.expand_node(board, color)

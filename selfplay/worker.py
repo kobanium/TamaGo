@@ -18,7 +18,7 @@ from mcts.tree import MCTSTree
 from mcts.tree_async import MCTSTreeAsync
 from mcts.time_manager import TimeManager, TimeControl
 from nn.utility import load_network
-from learning_param import SELF_PLAY_VISITS, NN_SELFPLAY_BATCH_SIZE
+from learning_param import NN_SELFPLAY_BATCH_SIZE, SELF_PLAY_PASS_VALUE_PENALTY
 
 # pylint: disable=R0913,R0914,R0917
 def selfplay_worker(save_dir: str, model_file_path: str, index_list: List[int], \
@@ -41,7 +41,8 @@ def selfplay_worker(save_dir: str, model_file_path: str, index_list: List[int], 
 
     np.random.seed(random.choice(index_list))
 
-    mcts = MCTSTree(network, tree_size=SELF_PLAY_VISITS * 10)
+    mcts = MCTSTree(network, tree_size=visits * 2,
+                    pass_value_penalty=SELF_PLAY_PASS_VALUE_PENALTY)
     time_manager = TimeManager(TimeControl.CONSTANT_PLAYOUT, constant_visits=visits)
 
     max_moves = (board.get_board_size() ** 2) * 2
@@ -133,7 +134,8 @@ async def selfplay_worker_async_(save_dir: str, model_file_path: str, index_list
 
         np.random.seed(random.choice(index_list))
 
-        mcts = MCTSTreeAsync(nneval, tree_size=SELF_PLAY_VISITS * 10)
+        mcts = MCTSTreeAsync(nneval, tree_size=visits * 2,
+                             pass_value_penalty=SELF_PLAY_PASS_VALUE_PENALTY)
         time_manager = TimeManager(TimeControl.CONSTANT_PLAYOUT, constant_visits=visits)
 
         max_moves = (board.get_board_size() ** 2) * 2
