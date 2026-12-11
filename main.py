@@ -52,7 +52,7 @@ default_model_path = os.path.join("model", "model.bin")
 def gtp_main(size: int, superko: bool, model:str, use_gpu: bool, sequential_halving: bool, \
     policy_move: bool, komi: float, visits: int, strict_visits: int, const_time: float, \
     time: float, batch_size: int, tree_size: int, cgos_mode: bool, \
-    animation_pv_wait: float, animation_move_wait: float, dirichlet_noise: bool=False):
+    animation_pv_wait: float, animation_move_wait: float, noise: bool=False):
     """GTPクライアントの起動。
 
     Args:
@@ -86,7 +86,7 @@ def gtp_main(size: int, superko: bool, model:str, use_gpu: bool, sequential_halv
     program_dir = os.path.dirname(__file__)
     client = GtpClient(size, superko, os.path.join(program_dir, model), use_gpu, policy_move, \
         sequential_halving, komi, mode, visits, const_time, time, batch_size, tree_size, \
-        cgos_mode, animation_pv_wait, animation_move_wait, dirichlet_noise=dirichlet_noise)
+        cgos_mode, animation_pv_wait, animation_move_wait, dirichlet_noise=noise)
     client.run()
 
 

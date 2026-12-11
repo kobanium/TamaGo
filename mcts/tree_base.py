@@ -5,7 +5,7 @@ import sys
 
 import numpy as np
 
-from board.constant import PASS
+from board.constant import BOARD_SIZE, PASS
 from board.coordinate import Coordinate
 from board.go_board import GoBoard
 from board.stone import Stone
@@ -54,7 +54,7 @@ class MCTSTreeBase:
             weights = np.exp(prior - prior.max()) if use_logit else prior
             total = weights.sum()
             probabilities = weights / total if total > 0 else np.full_like(prior, 1 / len(prior))
-            noise = np.random.dirichlet(np.full(node.num_children, 0.03))
+            noise = np.random.dirichlet(np.full(node.num_children, 0.03 * 361 / BOARD_SIZE ** 2))
             mixed = 0.75 * probabilities + 0.25 * noise
             prior[:] = np.log(np.maximum(mixed, np.finfo(float).tiny)) if use_logit else mixed
 
