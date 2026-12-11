@@ -39,6 +39,7 @@ class MCTSTreeAsync(MCTSTreeBase):  # pylint: disable=R0902
         batch_size: int = NN_BATCH_SIZE,
         cgos_mode: bool = False,
         pass_value_penalty: float = 0.0,
+        dirichlet_noise: bool = False,
     ):
         """MCTSTreeクラスのコンストラクタ。
 
@@ -49,7 +50,8 @@ class MCTSTreeAsync(MCTSTreeBase):  # pylint: disable=R0902
             batch_size (int, optional): ニューラルネットワークの前向き伝搬処理のミニバッチサイズ。デフォルトはNN_BATCH_SIZE。
         """
         super().__init__(tree_size=tree_size, batch_size=batch_size,
-                         cgos_mode=cgos_mode, pass_value_penalty=pass_value_penalty)
+                         cgos_mode=cgos_mode, pass_value_penalty=pass_value_penalty,
+                         dirichlet_noise=dirichlet_noise)
         self.nneval = nneval
 
     async def _initialize_search(self, board: GoBoard, color: Stone) -> None:
@@ -251,7 +253,7 @@ class MCTSTreeAsync(MCTSTreeBase):  # pylint: disable=R0902
         if use_logit:
             policy_dict[PASS] -= 0.5
 
-        self.node[node_index].update_policy(policy_dict)
+        self.update_node_policy(node_index, policy_dict, use_logit)
         self.node[node_index].set_raw_value(value_dist[1] * 0.5 + value_dist[2])
 
         if path:

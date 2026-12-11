@@ -27,7 +27,8 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
     """モンテカルロ木探索の実装クラス。
     """
     def __init__(self, network: DualNet, tree_size: int=MCTS_TREE_SIZE, \
-        batch_size: int=NN_BATCH_SIZE, cgos_mode: bool=False, pass_value_penalty: float=0.0):
+        batch_size: int=NN_BATCH_SIZE, cgos_mode: bool=False, pass_value_penalty: float=0.0,
+        dirichlet_noise: bool=False):
         """MCTSTreeクラスのコンストラクタ。
 
         Args:
@@ -37,7 +38,8 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
             batch_size (int, optional): ニューラルネットワークの前向き伝搬処理のミニバッチサイズ。デフォルトはNN_BATCH_SIZE。
         """
         super().__init__(tree_size=tree_size, batch_size=batch_size,
-                         cgos_mode=cgos_mode, pass_value_penalty=pass_value_penalty)
+                         cgos_mode=cgos_mode, pass_value_penalty=pass_value_penalty,
+                         dirichlet_noise=dirichlet_noise)
         self.network = network
         self.batch_queue = BatchQueue()
 
@@ -269,7 +271,7 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
 
         for policy, value_dist, path, node_index in zip(policy_data, \
             value_data, self.batch_queue.path, self.batch_queue.node_index):
-            self.node[node_index].update_policy(policy)
+            self.update_node_policy(node_index, policy, use_logit)
             self.node[node_index].set_raw_value(value_dist[1] * 0.5 + value_dist[2])
 
             if path:

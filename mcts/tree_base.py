@@ -3,6 +3,8 @@
 from typing import Any, Dict, List
 import sys
 
+import numpy as np
+
 from board.constant import PASS
 from board.coordinate import Coordinate
 from board.go_board import GoBoard
@@ -23,9 +25,11 @@ class MCTSTreeBase:
             batch_size: int = NN_BATCH_SIZE,
             cgos_mode: bool = False,
             pass_value_penalty: float = 0.0,
+            dirichlet_noise: bool = False,
     ):
         if pass_value_penalty < 0:
             raise ValueError("pass_value_penalty must be non-negative")
+        self.dirichlet_noise = dirichlet_noise
         self.pass_value_penalty = pass_value_penalty
         self.node = [MCTSNode() for i in range(tree_size)]
         self.num_nodes = 0
@@ -39,6 +43,20 @@ class MCTSTreeBase:
         self.batch_size = batch_size
         self.cgos_mode = cgos_mode
         self.to_move = Stone.BLACK
+
+
+    def update_node_policy(self, node_index: int, policy: Dict[int, float], use_logit: bool) -> None:
+        """探索候補のPolicyを更新し、有効時はルートでのみノイズを混合する。"""
+        node = self.node[node_index]
+        node.update_policy(policy)
+        if self.dirichlet_noise and node_index == self.current_root:
+            prior = node.children_policy[:node.num_children]
+            weights = np.exp(prior - prior.max()) if use_logit else prior
+            total = weights.sum()
+            probabilities = weights / total if total > 0 else np.full_like(prior, 1 / len(prior))
+            noise = np.random.dirichlet(np.full(node.num_children, 0.03))
+            mixed = 0.75 * probabilities + 0.25 * noise
+            prior[:] = np.log(np.maximum(mixed, np.finfo(float).tiny)) if use_logit else mixed
 
 
     def expand_node(self, board: GoBoard, color: Stone) -> int:
