@@ -295,20 +295,20 @@ class MCTSNode: # pylint: disable=R0902, R0904
         visits = self.children_visits[:self.num_children]
         value_sum = self.children_value_sum[:self.num_children]
         logits = self.children_policy[:self.num_children]
-        
+
         q = np.divide(value_sum, visits, out=np.zeros_like(value_sum), where=visits > 0)
 
         visited = visits > 0
         n = int(visits.sum())
-        
+
         mixed_value = float(self.raw_value)
 
         if use_mixed_value and np.any(visited):
             weights = apply_softmax(logits[visited])
             weighted_q = float(np.sum(weights * q[visited]))
-            
+
             mixed_value = (float(self.raw_value) + n * weighted_q) / (n + 1.0)
-            
+
         return np.where(visited, q, mixed_value)
 
 
