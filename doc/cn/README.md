@@ -68,9 +68,9 @@ TamaGo 支援以下的指令
 
 ## 執行範例
 
-1) 設定棋盤大小為 5，使用的權重為 model/model.bin ，禁止使用 GPU
+1) 使用 CPU 執行九路棋盤模型。
 ```
-python main.py --size 5 --model model/model.bin --use-gpu false
+python main.py --size 9 --model model/model.bin --use-gpu false
 ```
 
 2) 啟用禁全同規則
@@ -111,7 +111,9 @@ python main.py --model model/model.bin --noise true --visits 1000
 
 ## 使用預先訓練好的權重
 
-你可以從[這裡](https://github.com/kobanium/TamaGo/releases)下載預先訓練好的權重，將權重改名成 ```model.bin``` 後放置在 ```model``` 路徑之下即可使用。請注意每不同版本的網路結構可能不一樣，不同版本的 TamaGo 可能需要對應對不同版本的權重。
+請從[發行頁面](https://github.com/kobanium/TamaGo/releases)下載模型。若將模型儲存為 `model/model.bin`，啟動時即可省略 `--model`。
+
+從 v0.12.0 起，TamaGo 會從 DualNet 權重自動判斷濾波器數量、殘差區塊數量及棋盤大小。使用 `--model` 即可切換 64 與 128 個濾波器的模型。請將 `--size` 設為與模型相同的棋盤大小。下列兩個模型皆適用於九路棋盤。
 
 以下列出 TamaGo v0.12.0 新增的兩個模型在不同搜尋次數下的 CGOS Bayes Elo 評分。
 
@@ -123,8 +125,6 @@ python main.py --model model/model.bin --noise true --visits 1000
 | 4 | `rl-model-128x6.bin` | 1000 | 2800 |
 
 將模型檔案放入 `model/` 目錄後，依照上表的編號選用對應的啟動指令。
-
-使用 `rl-model-128x6.bin` 前，請先將 [`nn/network/dual_net.py`](../../nn/network/dual_net.py) 中的 `filters = 64` 改為 `filters = 128`。
 
 **1. `rl-model-64x6.bin`，每手搜尋 100 次**
 

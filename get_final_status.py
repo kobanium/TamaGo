@@ -84,9 +84,8 @@ def adjust_by_gnugo_judgment(filename: str) -> None:
 
     try:
         result = get_gnugo_judgment(filename, False)
-    except Exception:
-        print("get_gnugo_judgment failed", filename)
-        os.remove(filename)
+    except Exception as exc:
+        raise RuntimeError(f"GNU Go failed to score {filename}") from exc
 
     current_result_string = "RE[" + current_result + "]"
     adjust_result_string = "RE[" + result + "]"
@@ -116,9 +115,14 @@ def adjust_result(kifu_dir: str) -> None:
     """
     kifu_dir_index_list = [int(os.path.split(dir_path)[-1]) \
                            for dir_path in glob.glob(os.path.join(kifu_dir, '*'))]
+    if not kifu_dir_index_list:
+        raise click.ClickException(f"自己対戦の保存先に対局がありません: {kifu_dir}")
     newest_index = max(kifu_dir_index_list)
 
-    sgf_file_list = sorted(glob.glob(os.path.join(kifu_dir, str(newest_index), '*')))
+    sgf_file_list = sorted(glob.glob(os.path.join(kifu_dir, str(newest_index), '*.sgf')))
+
+    if not sgf_file_list:
+        raise click.ClickException(f"棋譜がありません: {kifu_dir}/{newest_index}")
 
     split_size = min(math.ceil(len(sgf_file_list) / WORKER_THREAD), 10)
     split_file_lists = [sgf_file_list[idx:idx+split_size] \

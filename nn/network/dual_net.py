@@ -14,18 +14,25 @@ from nn.network.head.value_head import ValueHead
 class DualNet(nn.Module): # pylint: disable=R0902
     """Dual Networkの実装クラス。
     """
-    def __init__(self, device: torch.device, board_size: int=BOARD_SIZE):
+    def __init__(self,
+                 device: torch.device,
+                 board_size: int=BOARD_SIZE,
+                 filters: int=64,
+                 blocks: int=6):
         """Dual Networkの初期化処理
 
         Args:
             device (torch.device): 推論実行デバイス。探索での推論実行時にのみ使用し、学習中には使用しない。
             board_size (int, optional): 碁盤のサイズ。 デフォルト値はBOARD_SIZE。
+            filters (int, optional): 畳み込み層のフィルタ数。デフォルト値は64。
+            blocks (int, optional): 残差ブロック数。デフォルト値は6。
         """
         super().__init__()
-        filters = 64
-        blocks = 6
 
         self.device = device
+        self.filters = filters
+        self.num_blocks = blocks
+        self.board_size = board_size
 
         self.conv_layer = nn.Conv2d(in_channels=6, out_channels=filters, \
             kernel_size=3, padding=1, bias=False)

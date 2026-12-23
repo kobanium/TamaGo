@@ -9,7 +9,7 @@ from nn.loss import calculate_policy_loss, calculate_value_loss, \
     calculate_policy_kld_loss
 from nn.utility import get_torch_device, print_learning_process, \
     print_evaluation_information, save_model, load_data_set, \
-    split_train_test_set
+    split_train_test_set, restore_network
 
 from learning_param import SL_LEARNING_RATE, RL_LEARNING_RATE, \
     MOMENTUM, WEIGHT_DECAY, SL_VALUE_WEIGHT, RL_VALUE_WEIGHT, \
@@ -244,9 +244,19 @@ def train_with_gumbel_alphazero_on_cpu(program_dir: str, board_size: int, \
     # 学習処理を行うデバイスの設定
     device = get_torch_device(use_gpu=False)
 
-    dual_net = DualNet(device=device, board_size=board_size)
+    # モデルファイルパスの設定
+    model_file_path = os.path.join(program_dir, "model", "rl-model.bin")
 
-    dual_net.to(device)
+    if os.path.exists(model_file_path):
+        print(f"load {model_file_path}")
+        dual_net = restore_network(model_file_path, device)
+    else:
+        dual_net = DualNet(device=device, board_size=board_size).to(device)
+
+    dual_net.train()
+
+    if dual_net.board_size != board_size:
+        raise ValueError(f"Board size mismatch: model={dual_net.board_size}, specified={board_size}")
 
     optimizer = torch.optim.SGD(dual_net.parameters(),
                                 lr=RL_LEARNING_RATE,
@@ -254,11 +264,6 @@ def train_with_gumbel_alphazero_on_cpu(program_dir: str, board_size: int, \
                                 weight_decay=WEIGHT_DECAY,
                                 nesterov=True)
     num_trained_batches = 0
-
-    model_file_path = os.path.join(program_dir, "model", "rl-model.bin")
-    if os.path.exists(model_file_path):
-        print(f"load {model_file_path}")
-        dual_net.load_state_dict(torch.load(model_file_path))
 
     state_file_path = os.path.join(program_dir, "model", "rl-state.ckpt")
     if os.path.exists(state_file_path):
@@ -328,9 +333,18 @@ def train_with_gumbel_alphazero_on_gpu(program_dir: str, board_size: int, \
     # 学習処理を行うデバイスの設定
     device = get_torch_device(use_gpu=True)
 
-    dual_net = DualNet(device=device, board_size=board_size)
+    model_file_path = os.path.join(program_dir, "model", "rl-model.bin")
 
-    dual_net.to(device)
+    if os.path.exists(model_file_path):
+        print(f"load {model_file_path}")
+        dual_net = restore_network(model_file_path, device)
+    else:
+        dual_net = DualNet(device=device, board_size=board_size).to(device)
+
+    dual_net.train()
+
+    if dual_net.board_size != board_size:
+        raise ValueError(f"Board size mismatch: model={dual_net.board_size}, specified={board_size}")
 
     optimizer = torch.optim.SGD(dual_net.parameters(),
                                 lr=RL_LEARNING_RATE,
@@ -342,10 +356,6 @@ def train_with_gumbel_alphazero_on_gpu(program_dir: str, board_size: int, \
 
     num_trained_batches = 0
 
-    model_file_path = os.path.join(program_dir, "model", "rl-model.bin")
-    if os.path.exists(model_file_path):
-        print(f"load {model_file_path}")
-        dual_net.load_state_dict(torch.load(model_file_path))
 
     state_file_path = os.path.join(program_dir, "model", "rl-state.ckpt")
     if os.path.exists(state_file_path):

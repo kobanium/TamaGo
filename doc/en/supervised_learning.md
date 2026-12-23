@@ -36,7 +36,7 @@ Neural network is defined using the following four files.
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | Policy head definition. |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | Value head definition. |
 
-If you try to change structure, I recommend you to change value of filters or blocks at first.
+New models use the `DualNet` defaults of 64 filters and 6 residual blocks. To train a new architecture, change the `filters` and `blocks` defaults in the constructor in `nn/network/dual_net.py`.
 
 # TamaGo's supervised learning process
 Supervised learning process runs in the following order,

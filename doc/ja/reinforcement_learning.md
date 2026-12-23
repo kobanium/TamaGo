@@ -38,7 +38,7 @@ apt install gnugo
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | Policy Headの定義 |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | Value Headの定義 |
 
-ネットワークの構造を試行錯誤する場合は、まずはdual_net.pyで使用するResidual Blockの個数やfilters変数の値を変更して見ることをお勧めします。
+新規モデルは `DualNet` の既定値（64フィルタ、残差ブロック6個）で作成します。新規学習の構成を変更する場合は、`nn/network/dual_net.py` のコンストラクタ引数 `filters` と `blocks` の既定値を変更してください。既存モデルの読み込み時は、重みから構成を自動判定します。自己対戦と学習の `--size` はモデルの盤サイズに合わせてください。
 
 # TamaGoの強化学習のプロセス
 TamaGoの強化学習パイプラインは以下の順番で実行されます。
@@ -49,7 +49,33 @@ TamaGoの強化学習パイプラインは以下の順番で実行されます�
 
 強化学習パイプラインは[pipeline.sh](../../pipeline.sh)に定義しています。
 
-初期モデルを `model/rl-model.bin` に配置します。`pipeline.sh` はGPUとGNU Goを使って100回繰り返します。1回だけ実行する場合は、TamaGoのホームディレクトリで次のコマンドを順に実行します。GNU Goを使わない場合は2行目を省略してください。
+初回の自己対戦では、`model/rl-model.bin` がなければランダムに初期化したモデルを自動保存し、全ワーカと最初の学習で共有します。既存のモデルから始める場合は、このパスに配置してください。`model/rl-state.ckpt` だけが残っている場合は、対応するモデルを復元してください。
+
+## パイプラインの実行
+
+TamaGoのホームディレクトリで実行します。各回で自己対戦、任意の終局判定、学習を順に実行し、いずれかが失敗すると停止します。
+
+既定の設定で100回実行する場合
+
+```sh
+sh pipeline.sh
+```
+
+CPUでGNU Goを使わずに1回実行する場合
+
+```sh
+ROUNDS=1 USE_GPU=false USE_GNUGO=false sh pipeline.sh
+```
+
+| 環境変数 | 既定値 | 説明 |
+|---|---|---|
+| `ROUNDS` | `100` | 繰り返し回数。1以上の整数を指定します。 |
+| `USE_GPU` | `true` | 自己対戦と学習の両方に適用します。`false` でCPUを使います。 |
+| `USE_GNUGO` | `auto` | `auto` は `gnugo` が見つかるときだけ補正します。`true` は必須、`false` は補正を省略します。 |
+
+### 各ステップを手動で実行する場合
+
+GNU Goを使わない場合は2行目を省略してください。
 
 ```bash
 python selfplay_main.py --save-dir archive --model model/rl-model.bin

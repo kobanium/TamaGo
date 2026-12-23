@@ -41,7 +41,7 @@ apt install gnugo
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | 定義 Policy Head |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | 定義 Value Head |
 
-如果你想改進網路結構，建議可以先簡單的提昇 filter 和 block 數目，它們定義在 dual_net.py 裡
+新模型採用 `DualNet` 的預設值（64 個濾波器、6 個殘差區塊）。若要變更新模型的結構，請修改 `nn/network/dual_net.py` 中建構子的 `filters` 和 `blocks` 預設值。載入現有模型時，程式會從權重自動判斷結構。自對戰與訓練的 `--size` 必須符合模型的棋盤大小。
 
 # TamaGo 的強化學習步驟
 
@@ -54,7 +54,33 @@ apt install gnugo
 
 可以直接用 [pipeline.sh](../../pipeline.sh) 執行整個過程。
 
-請先將初始模型放在 `model/rl-model.bin`。`pipeline.sh` 使用 GPU 和 GNU Go，重複執行 100 輪。若只執行一輪，請在專案根目錄依序執行下列指令。沒有 GNU Go 時可略過第二行。
+首次自對戰時，若沒有 `model/rl-model.bin`，程式會自動儲存隨機初始化的模型，供所有工作程序及第一輪訓練共用。若要使用現有模型，請先將它放在該路徑。若只剩下 `model/rl-state.ckpt`，請先還原對應的模型。
+
+## 執行強化學習流程
+
+請在 TamaGo 根目錄執行。每輪依序進行自對戰、選用的終局判定及訓練。任一步驟失敗時，腳本就會停止。
+
+使用預設值執行 100 輪
+
+```sh
+sh pipeline.sh
+```
+
+使用 CPU 執行一輪並略過 GNU Go
+
+```sh
+ROUNDS=1 USE_GPU=false USE_GNUGO=false sh pipeline.sh
+```
+
+| 環境變數 | 預設值 | 說明 |
+|---|---|---|
+| `ROUNDS` | `100` | 執行輪數，請指定正整數。 |
+| `USE_GPU` | `true` | 設為 `false` 時，自對戰與訓練都使用 CPU。 |
+| `USE_GNUGO` | `auto` | `auto` 僅在能找到 `gnugo` 時修正結果。`true` 要求安裝 GNU Go，`false` 略過修正。 |
+
+### 手動執行各步驟
+
+若不使用 GNU Go，請略過第二行。
 
 ```bash
 python selfplay_main.py --save-dir archive --model model/rl-model.bin

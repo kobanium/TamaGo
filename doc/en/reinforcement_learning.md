@@ -38,7 +38,7 @@ Neural network is defined using the following four files.
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | Policy head definition. |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | Value head definition. |
 
-If you try to change structure, I recommend you to change value of filters or blocks at first.
+New models use the `DualNet` defaults of 64 filters and 6 residual blocks. To train a new architecture, change the `filters` and `blocks` defaults in the constructor in `nn/network/dual_net.py`. Existing models use the architecture inferred from their weights. Match `--size` to the model in both self-play and training.
 
 # TamaGo's reinforcement learning process.
 Reinforcement learning process runs in the following order.
@@ -49,7 +49,33 @@ Reinforcement learning process runs in the following order.
 
 Reinforcement learning pipeline is defined in [pipeline.sh](../../pipeline.sh).
 
-Place a compatible starting model at `model/rl-model.bin`. The script runs 100 rounds with GPU support and GNU Go scoring. To run one round manually, use the following commands from the project root. Skip the second command if GNU Go is unavailable.
+If `model/rl-model.bin` is missing, self-play saves a randomly initialized model for all workers and the first training round. To start from an existing model, place it at that path. If only `model/rl-state.ckpt` remains, restore its matching model first.
+
+## Running the pipeline
+
+Run these commands from the TamaGo directory. Each round runs self-play, optional rescoring and training in order. The script stops if any step fails.
+
+Run 100 rounds with the defaults
+
+```sh
+sh pipeline.sh
+```
+
+Run one round on the CPU without GNU Go
+
+```sh
+ROUNDS=1 USE_GPU=false USE_GNUGO=false sh pipeline.sh
+```
+
+| Environment variable | Default | Description |
+|---|---|---|
+| `ROUNDS` | `100` | Number of rounds. Use a positive integer. |
+| `USE_GPU` | `true` | Set to `false` to use the CPU for both self-play and training. |
+| `USE_GNUGO` | `auto` | `auto` rescores only when `gnugo` is on PATH. `true` requires GNU Go. `false` skips rescoring. |
+
+### Running each step manually
+
+Skip the second command if you do not use GNU Go.
 
 ```bash
 python selfplay_main.py --save-dir archive --model model/rl-model.bin

@@ -37,7 +37,7 @@ SGFファイルに日本語が入っていない場合は文字コードはASCII
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | Policy Headの定義 |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | Value Headの定義 |
 
-ネットワークの構造を試行錯誤する場合は、まずはdual_net.pyで使用するResidual Blockの個数やfilters変数の値を変更して見ることをお勧めします。
+新規モデルは `DualNet` の既定値（64フィルタ、残差ブロック6個）で作成します。新規学習の構成を変更する場合は、`nn/network/dual_net.py` のコンストラクタ引数 `filters` と `blocks` の既定値を変更してください。
 
 # TamaGoの教師あり学習のプロセス
 TamaGoの教師あり学習のプロセスは下記の順番で実行されます。

@@ -57,9 +57,9 @@ python main.py
 | `--animation-move-wait` | MCTSアニメーションの着手ごとの待機時間（秒） | 実数 | 0.1 | -1.0 | lz-analyze使用時に適用します。 |
 
 ## プログラムの実行例は下記のとおりです
-1) 碁盤のサイズを5、model/model.binを学習済みモデルとして使用し、GPUを使用せずに実行するケース
+1) 9路盤用のモデルを使ってCPUで対局する場合
 ```
-python main.py --size 5 --model model/model.bin --use-gpu false
+python main.py --size 9 --model model/model.bin --use-gpu false
 ```
 2) 超劫を着手禁止にするケース
 ```
@@ -100,16 +100,20 @@ $$
 各候補手のパラメータは $\alpha = 0.03 \times 361 / \mathrm{BOARD\_SIZE}^2$ です。計算には `board/constant.py` の `BOARD_SIZE` を使います。
 
 ## 学習済みモデルファイルについて
-学習済みのモデルファイルについては[こちら](https://github.com/kobanium/TamaGo/releases)から取得してください。modelフォルダ以下にmodel.binという名前で配置するとコマンドラインオプションの指定無しで動かせます。ニューラルネットワークの構造と学習済みモデルファイルが一致しないとロードできないので、取得したモデルファイルのリリースバージョンとTamaGoのバージョンが一致しているかに注意してください。  
+学習済みモデルは[リリースページ](https://github.com/kobanium/TamaGo/releases)からダウンロードできます。`model/model.bin` として保存すると、起動時に `--model` を省略できます。
+
+v0.12.0から、DualNetのモデルファイルを読み込むときに、フィルタ数・残差ブロック数・盤サイズを重みから自動判定します。64フィルタと128フィルタの切り替えには `--model` を使います。下記のモデルはどちらも9路盤用です。`--size` はモデルの盤サイズに合わせてください。
+
 Version 0.12.0で追加された2つのモデルファイルについて、探索回数ごとのCGOSのBayes ELOは以下の通りです。
-|   | ファイル名         | 1手あたりの探索回数 | Bayes ELO | 
+
+|   | ファイル名         | 1手あたりの探索回数 | Bayes ELO |
 |---|--------------------|---------------------|-----------|
 | 1 | rl-model-64x6.bin  |                 100 |      2440 |
 | 2 | rl-model-64x6.bin  |                1000 |      2600 |
 | 3 | rl-model-128x6.bin |                 100 |      2510 |
 | 4 | rl-model-128x6.bin |                1000 |      2800 |
 
-それぞれの起動オプションは以下のとおりです。rl-model-128x6.binを利用する際には`nn/network/dual_net.py`に定義されている`filters`を64から128に変更してください。  
+モデルを `model/` に元のファイル名で保存し、表の番号に対応するコマンドを実行してください。
 No.1
 ```bash
 python3 main.py --visits 100 --komi 7.0 --superko true --cgos-mode true --noise true --model model/rl-model-64x6.bin

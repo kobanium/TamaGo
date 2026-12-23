@@ -37,7 +37,7 @@ TamaGo 可以使用 SGF 格式的棋譜作為訓練資料，關於 SGF 的更多
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | 定義 Policy Head |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | 定義 Value Head |
 
-如果你想改進網路結構，建議可以先簡單的提昇 filter 和 block 數目，它們定義在 dual_net.py 裡
+新模型採用 `DualNet` 的預設值（64 個濾波器、6 個殘差區塊）。若要變更新模型的結構，請修改 `nn/network/dual_net.py` 中建構子的 `filters` 和 `blocks` 預設值。
 
 # TamaGo 的監督學習步驟
 

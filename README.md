@@ -71,9 +71,9 @@ TamaGo's command line options are as follows,
 | `--animation-move-wait` | Pause per move (seconds) | Real number | 0.1 | -1.0 | Used with `lz-analyze`. |
 
 ## Examples of TamaGo execution as GTP engine.
-1) Setting board size to 5, using model/model.bin as a trained file, avoiding to use a GPU.
+1) Run a 9×9 model on the CPU.
 ```
-python main.py --size 5 --model model/model.bin --use-gpu false
+python main.py --size 9 --model model/model.bin --use-gpu false
 ```
 2) Activating super-ko rule.
 ```
@@ -109,6 +109,8 @@ python main.py --model model/model.bin --noise true --visits 1000
 ## Trained neural network parameters file.
 Download a compatible model from [Releases](https://github.com/kobanium/TamaGo/releases). Save it as `model/model.bin` or specify its path with `--model`. The model must match the network architecture. Models from before v0.6.0 are incompatible.
 
+Starting with v0.12.0, TamaGo infers the filter count, residual block count and board size from the DualNet weights. Switch between the 64- and 128-filter models with `--model`. Match `--size` to the model. Both models below use a 9×9 board.
+
 The table shows CGOS Bayes Elo ratings for the two models introduced in TamaGo v0.12.0 at 100 and 1,000 visits per move.
 
 | No. | Model file | Visits per move | Bayes Elo |
@@ -119,8 +121,6 @@ The table shows CGOS Bayes Elo ratings for the two models introduced in TamaGo v
 | 4 | `rl-model-128x6.bin` | 1000 | 2800 |
 
 Save the model files in `model/`, then run the command matching the row number above.
-
-Before using `rl-model-128x6.bin`, change `filters = 64` to `filters = 128` in [`nn/network/dual_net.py`](nn/network/dual_net.py).
 
 **1. `rl-model-64x6.bin` at 100 visits per move**
 
