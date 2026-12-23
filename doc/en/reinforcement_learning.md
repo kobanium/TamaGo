@@ -11,7 +11,7 @@ apt install gnugo
 ~~~
 
 # Hyperparameters for reinforcement learning
-Hyperparameters for reinforcement learning is defined in [learning_param.py](../../learning_param.py).
+Hyperparameters for reinforcement learning are defined in [learning_param.py](../../learning_param.py).
 
 | Hyperparameter | Description | Example of value | Note |
 | --- | --- | --- | --- |
@@ -24,7 +24,8 @@ Hyperparameters for reinforcement learning is defined in [learning_param.py](../
 | SELF_PLAY_VISITS | The number of visits per move for self-play. | 16 | This must be more than 1. |
 | NUM_SELF_PLAY_WORKERS | The number of self-play workers. | 4 | |
 | NUM_SELF_PLAY_GAMES | Total number of games generated per selfplay run (sum across workers). | 10000 | |
-| NN_SELFPLAY_BATCH_SIZE | Batch size for asynchronous NN inference during self-play. | 64 | Defined in [mcts/constant.py](../../mcts/constant.py). Larger values improve GPU utilization but increase latency/memory. |
+| NN_SELFPLAY_BATCH_SIZE | Batch size for asynchronous NN inference during self-play. | 64 | Larger values improve GPU utilization but increase latency/memory. |
+| SELF_PLAY_PASS_VALUE_PENALTY | Penalty subtracted from the Q value of passing | 0.1 | Set to 0 to disable. |
 
 Since these hyperparameters are used to confirm that reinforcement learning progresses well, please use the set values as they are at first and gradually change the values to check the learning status when you try it out.
 
@@ -48,6 +49,15 @@ Reinforcement learning process runs in the following order.
 
 Reinforcement learning pipeline is defined in [pipeline.sh](../../pipeline.sh).
 
+Place a compatible starting model at `model/rl-model.bin`. The script runs 100 rounds with GPU support and GNU Go scoring. To run one round manually, use the following commands from the project root. Skip the second command if GNU Go is unavailable.
+
+```bash
+python selfplay_main.py --save-dir archive --model model/rl-model.bin
+python get_final_status.py
+python train.py --rl true --kifu-dir archive
+```
+
+For CPU-only training, append `--use-gpu false` to both the self-play and training commands. Training updates `model/rl-model.bin` and saves the optimizer state in `model/rl-state.ckpt`.
 
 ## Command line options for [selfplay_main.py](../../selfplay_main.py)
 
@@ -58,36 +68,25 @@ Reinforcement learning pipeline is defined in [pipeline.sh](../../pipeline.sh).
 | `--num-data` | The number of self-play games generated. | 5000 | NUM_SELF_PLAY_GAMES | |
 | `--size` | Go board size. | 9 | 9 | |
 | `--use-gpu` | Flag to use a GPU. | true | true | Value is true or false. |
-| `--visits` | The number of visits per move for self-play. | 100 | SELF_PLAY_VISITS |  |
+| `--visits` | Visits per move (integer ≥ 2) | 100 | SELF_PLAY_VISITS | Default: 16. |
 | `--model` | Path to a model file. | model/rl-model.bin | model/rl-model.bin | |
 | `--async-mode` | Enable asynchronous self-play with batched NN inference. | true | true | Most effective with GPU; CPU-only may benefit less. Value is true or false. |
 
-## Parallelization and asynchronous self-play
-Self-play parallelizes MCTS and batches neural network inference to improve device utilization.
+## Self-play search
 
-- Asynchronous mode:
-  - Launches `NUM_SELF_PLAY_WORKERS` processes; each handles roughly `NN_SELFPLAY_BATCH_SIZE * 10` concurrent games (upper bound; see [selfplay/worker.py](../../selfplay/worker.py)).
-  - Asynchronous MCTS ([mcts/tree_async.py](../../mcts/tree_async.py)) submits requests to a shared evaluator ([mcts/nneval.py](../../mcts/nneval.py)).
-  - A background task groups requests from multiple games and runs a single batch on the device.
-  - The self-play batch size is controlled by `NN_SELFPLAY_BATCH_SIZE` in [mcts/constant.py](../../mcts/constant.py).
-  - `selfplay_worker_async` uses `asyncio` to run multiple games concurrently.
+`--process` limits the number of workers (default 4). Each game allocates `2 × visits` tree nodes. With 16 visits, this gives 32 nodes per game.
 
-- Synchronous mode:
-  - Launches `NUM_SELF_PLAY_WORKERS` processes; each runs one game at a time.
-  - Synchronous MCTS ([mcts/tree.py](../../mcts/tree.py)) queues requests per game and runs inference with `NN_BATCH_SIZE` from [mcts/constant.py](../../mcts/constant.py).
+- `--async-mode true` (default) batches inference across games in each worker. [learning_param.py](../../learning_param.py) sets `NN_SELFPLAY_BATCH_SIZE` to 64. Each worker handles up to ten times that many games concurrently.
+- `--async-mode false` runs one game at a time per worker and uses `NN_BATCH_SIZE` from [mcts/constant.py](../../mcts/constant.py).
 
-- Guidance:
-  - For GPU-based dataset generation, asynchronous mode improves GPU utilization.
-  - For GTP engine games or lightweight checks, synchronous mode can be more appropriate.
-
-Relevant files: [mcts/tree_async.py](../../mcts/tree_async.py), [mcts/nneval.py](../../mcts/nneval.py), [selfplay/worker.py](../../selfplay/worker.py).
+In both modes, [Gumbel search](../../mcts/node.py) subtracts `SELF_PLAY_PASS_VALUE_PENALTY` from the completed Q value of passing for move selection and the improved policy used as the training target. The stored values and mixed value are unchanged. Set the penalty to 0 to disable it. The GTP engine's `--noise` option is unavailable in self-play.
 
 ## Command line options for [train.py](../../train.py)
 
 | Option | Description | Example of value | Default value | Note |
 | --- | --- | --- | --- | --- |
-| `--kifu-dir` | Path to the directory contains SGF files. | /home/user/sgf_files | None | |
+| `--kifu-dir` | Parent directory of numbered self-play folders | archive | None | Matches `--save-dir`. |
 | `--size` | Go board size. | 5 | 9 |  |
 | `--use-gpu` | Flag to use a GPU. | true | true | Value is true or false. |
-| `--rl` | Flag to execute reinforement learning | false | false |  |
-| `--window-size` | Window size for reinforcement learning | 500000 | 300000 | |
+| `--rl` | Enable reinforcement learning | true | false | Use `true` for reinforcement learning. |
+| `--window-size` | Target number of SGF files | 500000 | 300000 | Includes whole directories, newest first, so the total may exceed the target. |

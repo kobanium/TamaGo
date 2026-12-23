@@ -28,7 +28,7 @@ default_model_path = os.path.join("model", "model.bin")
     help="Gumbel AlphaZeroの探索手法で着手生成するフラグ。デフォルトはFalse。")
 @click.option('--komi', type=click.FLOAT, default=7.0, \
     help="コミの値の設定。デフォルトは7.0。")
-@click.option('--noise', is_flag=True, help="探索のルートでDirichlet Noiseを加える。デフォルトは無効。")
+@click.option('--noise', type=click.BOOL, default=False, help="探索のルートでDirichlet Noiseを加える。デフォルトは無効。")
 @click.option('--visits', type=click.IntRange(min=1), default=1000, \
     help="1手あたりの探索回数の指定。デフォルトは1000。\
     --strict-visitsオプション、--const-timeオプション、または--timeオプションが指定された時は無視する。")

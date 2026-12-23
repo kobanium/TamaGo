@@ -35,5 +35,10 @@ PROTOCOL_VERSION="2"
 #                  loadsgfコマンドの修正とSGF文字列読み込みコマンド(tamago-readsgf)を実装。
 # Version 0.11.0 : 並列自己対戦の実装。
 # Version 0.11.1 : 新しいバージョンのnumpyで異常終了するバグを修正。
+# Version 0.12.0 : Gumbel AlphaZero方式の探索と自己対戦処理の修正。
+#                  自己対戦時のパスに対するQ値補正の追加。
+#                  Dirichlet Noiseを有効化するオプションの追加。
+#                  GTPコマンドの処理の修正。
+#                  盤面処理、超劫判定、終局時のスコア計算の修正。
 
-VERSION="0.11.1"
+VERSION="0.12.0"

@@ -2,7 +2,7 @@
 
 此篇是關於如何使用 TamaGo 的監督學習系統。
 
-#前置作業
+# 前置作業
 
 TamaGo 可以使用 SGF 格式的棋譜作為訓練資料，關於 SGF 的更多資訊請看[這裡](https://www.red-bean.com/sgf/)。所使用的棋譜必須符合以下條件
 
@@ -67,6 +67,12 @@ train_data_set, test_data_set = split_train_test_set(data_set, 0.8)
 
 ```
 python train.py --kifu-dir /home/user/sgf_files
+```
+
+若只使用 CPU，請改用下列指令。
+
+```bash
+python train.py --kifu-dir /home/user/sgf_files --use-gpu false
 ```
 
 如果已經有 ```sl_data_*.npz``` 檔案，則不需要指定路徑

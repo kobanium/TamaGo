@@ -41,7 +41,7 @@ If you try to change structure, I recommend you to change value of filters or bl
 # TamaGo's supervised learning process
 Supervised learning process runs in the following order,
 1. Reading SGF files from the specified directory and outputting sl_data_*.npz files as training data under the "data" directory.
-2. Executing supervised learning using sl_data_*.npz files under tha "data" directory.
+2. Executing supervised learning using sl_data_*.npz files under the "data" directory.
 
 ## Training data generation step
 Running the output of training data files is optional, but
@@ -51,7 +51,7 @@ Running the output of training data files is optional, but
 you will need to rerun the data file generation process.
 
 ## Supervised learning execution step
-When executing supervised learning, sl_data_*.npz files under the "data" directory is split at a ratio of 8:2 into training data tobe used for training and validation data to evaluate the training progress. 
+TamaGo splits the `sl_data_*.npz` files in `data/` into training and validation sets in an 80:20 ratio.
 If you want to change this ratio, please change the following code in [learn.py](../../nn/learn.py).
 
 ```
@@ -63,6 +63,12 @@ train_data_set, test_data_set = split_train_test_set(data_set, 0.8)
 If you store SGF files to be used as supervised learining data under /home/user/sgf_files directory, execute following command in TamaGo home directory.
 ```
 python train.py --kifu-dir /home/user/sgf_files
+```
+
+For CPU training, use the following command instead.
+
+```bash
+python train.py --kifu-dir /home/user/sgf_files --use-gpu false
 ```
 
 if you already have sl_data_*.npz files in the "data" directory and want to run supervised learning using those files, execute the following command in TamaGo home directory.
@@ -77,7 +83,7 @@ How to use the trained model file is [here](../../README.md).
 
 | Option | Description | Example of value | Default value | Note |
 | --- | --- | --- | --- | --- |
-| `--kifu-dir` | Path to the directory contains SGF files. | /home/user/sgf_files | None | |
+| `--kifu-dir` | Directory containing SGF files. | /home/user/sgf_files | None | |
 | `--size` | Go board size. | 5 | 9 |  |
 | `--use-gpu` | Flag to use a GPU. | true | true | Value is true or false. |
 | `--rl` | Flag to execute reinforcement learning. | false | false |  |

@@ -1,5 +1,7 @@
 # About tree visualization
-TamaGo supports visualization of a search treem.
+TamaGo can render a search tree as an SVG file.
+
+The example requires a compatible `model/model.bin` and the Graphviz `dot` executable. You can open the SVG in a browser if `display` is unavailable.
 
 ## Example
 ```
@@ -17,13 +19,13 @@ display tree_graph.svg
 
 ## Command line arguments for graph/plot_tree.py
 
-| Argument | Description | Value | Example of value | Node |
+| Argument | Description | Value | Example of value | Note |
 |---|---|---|---|---|
-| INPUT_JSON_PATH | Path to a .json file which has a result of tamago-dump_tree command. | tree.json.gz | |
-| OUTPUT_IMAGE_PATH | Path to a image file which has a visualization result. | tree_graph | | Automatically assigned extension(.svg) |
+| INPUT_JSON_PATH | Search tree from `tamago-dump_tree` | JSON or gzip-compressed JSON | tree.json.gz | |
+| OUTPUT_IMAGE_PATH | Output path | Path without extension | tree_graph | `.svg` is appended automatically. |
 
 ## Option for graph/plot_tree.py
 
-| Option | Description | Value | Example of value | Default value | Node |
+| Option | Description | Value | Example of value | Default value | Note |
 |---|---|---|---|---|---|
-| `--around-pv` | Flag to include all tree nodes. | true or false | true | false | |
+| `--around-pv` | Show only the principal variation and the immediate children of its nodes. | true or false | true | false | |

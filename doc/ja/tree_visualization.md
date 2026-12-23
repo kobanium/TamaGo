@@ -1,6 +1,8 @@
 # 探索木の可視化について
 TamaGoは探索木の可視化機能をサポートしています。
 
+実行例では、互換性のある `model/model.bin` とGraphvizの `dot` コマンドが必要です。`display` がない場合は、生成されたSVGをブラウザで開けます。
+
 ## 可視化機能の実行例
 ```
 (echo 'tamago-readsgf (;SZ[9]KM[7];B[fe];W[de];B[ec])';
@@ -19,8 +21,8 @@ display tree_graph.svg
 
 | 引数 | 概要 | 設定する値 | 設定値の例 | 備考 |
 |---|---|---|---|---|
-| INPUT_JSON_PATH | tamago-dump_treeコマンドを実行した結果のJSONファイルのパス | tree.json.gz | |
-| OUTPUT_IMAGE_PATH | 可視化結果を保持する画像ファイルのパス | tree_graph | | 拡張子(.svg)が自動的に付与される |
+| INPUT_JSON_PATH | `tamago-dump_tree` で出力した探索木 | JSONファイル（gzip圧縮可） | tree.json.gz | |
+| OUTPUT_IMAGE_PATH | 出力先 | 拡張子を除いたパス | tree_graph | `.svg` が自動で付きます。 |
 
 ## graph/plot_tree.pyのオプション
 

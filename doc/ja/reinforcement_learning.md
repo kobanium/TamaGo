@@ -25,6 +25,7 @@ apt install gnugo
 | NUM_SELF_PLAY_WORKERS | 自己対戦実行ワーカ数 | 4 | CPUやメモリに合わせて数を変更してください。 |
 | NUM_SELF_PLAY_GAMES | 1回の自己対戦ワーカ実行で生成する棋譜の数 | 10000 | 小さい値を設定すると過学習しやすくなります。 |
 | NN_SELFPLAY_BATCH_SIZE | 自己対戦の非同期推論で用いるバッチサイズ | 64 | 大きくするとGPUの効率は上がりますが、レイテンシやメモリ使用量が増えます。 |
+| SELF_PLAY_PASS_VALUE_PENALTY | パスのQ値から差し引く値 | 0.1 | 0で補正を無効化します。 |
 
 学習がうまく進むことを確認しているパラメータのため、試行錯誤する際は最初は設定値そのまま利用し、徐々に値を変更して学習状況を確認してください。
 
@@ -48,6 +49,15 @@ TamaGoの強化学習パイプラインは以下の順番で実行されます�
 
 強化学習パイプラインは[pipeline.sh](../../pipeline.sh)に定義しています。
 
+初期モデルを `model/rl-model.bin` に配置します。`pipeline.sh` はGPUとGNU Goを使って100回繰り返します。1回だけ実行する場合は、TamaGoのホームディレクトリで次のコマンドを順に実行します。GNU Goを使わない場合は2行目を省略してください。
+
+```bash
+python selfplay_main.py --save-dir archive --model model/rl-model.bin
+python get_final_status.py
+python train.py --rl true --kifu-dir archive
+```
+
+CPUのみで実行する場合は1行目と3行目に `--use-gpu false` を追加します。学習後は `model/rl-model.bin` が更新され、オプティマイザの状態が `model/rl-state.ckpt` に保存されます。
 
 ## 自己対戦実行スクリプト([selfplay_main.py](../../selfplay_main.py))のコマンドラインオプション
 
@@ -58,37 +68,25 @@ TamaGoの強化学習パイプラインは以下の順番で実行されます�
 | `--num-data` | 1回の学習するごとに生成する棋譜の数 | 5000 | NUM_SELF_PLAY_GAMES | |
 | `--size` | 碁盤のサイズ | 9 | 9 | |
 | `--use-gpu` | GPU使用フラグ | true | true | GPUを使用して自己対戦を実行する設定のフラグ。trueかfalseで指定 |
-| `--visits` | 1手あたりの探索回数 | 100 | SELF_PLAY_VISITS | 探索回数を増やすと棋譜の質が向上しますが、生成速度は遅くなります。 |
-| `--model` | 使用するネットワークパラメータファイル | model/rl-model.bin | model/model.bin | |
+| `--visits` | 1手あたりの探索回数（2以上の整数） | 100 | SELF_PLAY_VISITS | 初期値は16回です。 |
+| `--model` | 使用するネットワークパラメータファイル | model/rl-model.bin | model/rl-model.bin | |
 | `--async-mode` | 非同期モードで自己対戦しNN推論をバッチ化する | true | true | GPUを利用する場合に効果的です。trueかfalseで指定。 |
 
-## 並列化と非同期自己対戦
+## 自己対戦の探索設定
 
-自己対戦におけるMCTSを並列化し、ニューラルネットワークをバッチ推論することで、デバイスの利用効率を高めます。
+`--process` でワーカ数の上限を指定します（初期値は4）。各対局の探索木には `--visits` の2倍のノードを確保します。初期設定の16回探索では1局あたり32ノードです。
 
-- 非同期モード:
-  - `NUM_SELF_PLAY_WORKERS` の数だけプロセスを立ち上げ、各プロセスは`NN_SELFPLAY_BATCH_SIZE * 10` 程度のゲームを同時に処理します（概ねの上限。詳細は [selfplay/worker.py](../../selfplay/worker.py)）。
-  - 非同期MCTS（`mcts/tree_async.py`）はNN推論を共有評価器（`mcts/nneval.py`）へ投入します。
-  - バックグラウンドタスクが複数ゲームからの要求をまとめ、1回のミニバッチとしてデバイスで推論します。
-  - 自己対戦時のバッチサイズは [mcts/constant.py](../../mcts/constant.py) の `NN_SELFPLAY_BATCH_SIZE` で制御します。
-  - `selfplay_worker_async` は `asyncio` で複数ゲームを同時実行します。
+- `--async-mode true`（初期設定）では、各ワーカが複数の対局の推論要求をまとめて処理します。[learning_param.py](../../learning_param.py) の `NN_SELFPLAY_BATCH_SIZE`（初期値は64）で推論のバッチサイズを設定し、各ワーカはその10倍を上限に同時対局します。
+- `--async-mode false` では、各ワーカが1局ずつ処理します。対局内の推論には [mcts/constant.py](../../mcts/constant.py) の `NN_BATCH_SIZE` を使います。
 
-- 同期モード:
-  - `NUM_SELF_PLAY_WORKERS` の数だけプロセスを立ち上げ、各プロセスが1ゲームずつ実行します。
-  - 同期MCTS（`mcts/tree.py`）は各ゲームでキュー処理し`NN_BATCH_SIZE`のバッチでNN推論を実行します。
-
-- 使い分けの目安:
-  - GPUで学習用データを生成する場合は、非同期モードでGPUを効率的に利用できます。
-  - GTPエンジンとしての対局や軽量な検証では、同期モード（`mcts/tree.py`）が有効です。
-
-関連ファイル: [mcts/tree_async.py](../../mcts/tree_async.py), [mcts/nneval.py](../../mcts/nneval.py), [selfplay/worker.py](../../selfplay/worker.py)。
+どちらのモードでも、[Gumbel探索](../../mcts/node.py)で着手を選ぶときと教師方策（Improved Policy）を計算するときに、パスの補完済みQ値から `SELF_PLAY_PASS_VALUE_PENALTY` を差し引きます。ノードに蓄積したValueやMixed Valueは変わりません。補正を無効にするには値を0に設定します。GTPエンジン用の `--noise` は自己対戦では指定できません。
 
 ## 強化学習実行スクリプト([train.py](../../train.py))のコマンドラインオプション
 
 | オプション | 概要 | 設定する値の例 | デフォルト値 | 備考 |
 | --- | --- | --- | --- | --- |
-| `--kifu-dir` | 教師データとして使用するSGFファイルを格納したディレクトリパスの指定 | /home/user/sgf_files | なし | |
+| `--kifu-dir` | 自己対戦の番号付きディレクトリを格納する親ディレクトリ | archive | None | 自己対戦の `--save-dir` に合わせます。 |
 | `--size` | 碁盤の大きさの指定 | 5 | 9 | 教師データとして使用するSGFファイルのSZタグの値と一致させてください |
 | `--use-gpu` | GPU使用フラグ | true | true | GPUを使用して学習する設定のフラグ。trueかfalseで指定 |
-| `--rl` | 強化学習実行フラグ | false | false | 教師あり学習を実行するときにはfalseを指定する。 |
-| `--window-size` | 強化学習時のウィンドウサイズ | 500000 | 300000 | 教師あり学習では使用しないオプション。 |
+| `--rl` | 強化学習の有効化 | true | false | 強化学習では `true` を指定します。 |
+| `--window-size` | 学習に使う棋譜数の目安 | 500000 | 300000 | 番号の大きい順にディレクトリ単位で選ぶため、指定数を超えることがあります。 |
