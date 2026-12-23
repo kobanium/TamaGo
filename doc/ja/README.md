@@ -14,18 +14,18 @@ Python 3.11, 3.12, 3.13で動作確認をしています。
 * [ライセンス](#license)
 
 # Requirements
-|使用するパッケージ|用途|
-|---|---|
-|click|コマンドライン引数の実装|
-|numpy|雑多な計算|
-|pytorch|Neural Networkの構成と学習の実装|
-|graphviz|探索木の可視化|
-|matplotlib|探索木の可視化|
+| パッケージ | 最低バージョン | 用途 |
+|---|---|---|
+| `click` | 6.7 | コマンドライン引数の処理 |
+| `numpy` | 1.20.0 | 数値計算 |
+| `torch` | 2.3.0 | ニューラルネットワークの学習と推論 |
+| `graphviz` | 0.19.1 | 探索木の可視化 |
+| `matplotlib` | 3.7.5 | 探索木の可視化 |
 
 # Installation
 Python 3.11以降が使える環境で下記コマンドで前提パッケージをインストールします。
 ```
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 CPUのみでも動作しますが、学習を実行する場合はGPUを使えるようセットアップすることをお勧めします。
 
@@ -40,22 +40,26 @@ python main.py
 |---|---|---|---|---|---|
 | `--size` | 碁盤のサイズ | 2以上BOARD_SIZE以下 | 9 | BOARD_SIZE | BOARD_SIZEはboard/constant.pyに定義してあります。|
 | `--superko` | 超劫ルールの有効化 | true または false | true | false | Positional super koのみ対応しています。|
-| `--model` | ネットワークモデルファイルパス | 学習済みモデルファイルパス | model/model.bin | なし | TamaGoのホームディレクトリからの相対パスで指定してください。指定がない場合はニューラルネットワークを使用せずにランダムに着手します。 |
+| `--model` | 学習済みモデル | ファイルパス | model/sl-model.bin | model/model.bin | 相対パスの基準はTamaGoのホームディレクトリです。 |
 | `--use-gpu` | GPU使用フラグ | true または false | true | false | |
 | `--policy-move` | Policyの分布に従って着手するフラグ | true または false | true | false | Policyのみの強さを確認するときに使用します。 |
 | `--sequential-halving` | Sequential Halving applied to treesの探索手法で探索するフラグ | true または false | true | false | 自己対戦時に使う探索なので、基本的にデバッグ用です。 |
 | `--visits` | 1手あたりの探索回数 | 1以上の整数 | 1000 | 1000 | --strict-visitsオプション、--const-timeオプション、または--timeオプションの指定があるときは本オプションを無視します。 |
 | `--strict-visits` | --visitsと同様だが、途中で最善手が確定しても探索を打ち切らない | 1以上の整数 | 1000 | None | --const-timeオプション、または--timeオプションの指定があるときは本オプションを無視します。 |
 | `--const-time` | 1手あたりの探索時間 (秒) | 0より大きい実数 | 10.0 |  | --timeオプションの指定があるときは本オプションを無視します。 |
-| `--time` | 持ち時間 (秒) | 0より大きい実数 | 600.0 | |
+| `--time` | 持ち時間 (秒) | 0より大きい実数 | 600.0 | | |
 | `--batch-size` | 探索時のニューラルネットワークのミニバッチサイズ | 1以上の整数 | 13 | NN_BATCH_SIZE | NN_BATCH_SIZEはmcts/constant.pyに定義してあります。 |
 | `--tree-size` | 探索木を構成するノードの最大数 | 1以上の整数 | 100000| MCTS_TREE_SIZE | MCTS_TREE_SIZEはmcts/constant.pyに定義してあります。 |
 | `--cgos-mode` | 石を打ち上げるまでパスを抑制するフラグ | true または false | true | false | |
+| `--komi` | コミの設定 | 実数 | 7.5 | 7.0 | |
+| `--noise` | 探索のルートノードでDirichlet Noiseを加えるフラグ | true または false | true | false | Policyに対して25%の割合でノイズを混合します。 |
+| `--animation-pv-wait` | MCTSアニメーションの系列ごとの待機時間（秒） | 実数 | 0.5 | -1.0 | lz-analyze使用時に適用します。 |
+| `--animation-move-wait` | MCTSアニメーションの着手ごとの待機時間（秒） | 実数 | 0.1 | -1.0 | lz-analyze使用時に適用します。 |
 
 ## プログラムの実行例は下記のとおりです
-1) 碁盤のサイズを5、model/model.binを学習済みモデルとして使用し、GPUを使用せずに実行するケース
+1) 9路盤用のモデルを使ってCPUで対局する場合
 ```
-python main.py --size 5 --model model/model.bin --use-gpu false
+python main.py --size 9 --model model/model.bin --use-gpu false
 ```
 2) 超劫を着手禁止にするケース
 ```
@@ -81,11 +85,51 @@ python main.py --const-time 10.0
 ```
 python main.py --model model/sl-model.bin --use-gpu true --cgos-mode true --superko true --batch-size 13 --time 600 --komi 7 --tree-size 200000
 ```
+8) 探索のルートノードにDirichlet Noiseを加えて着手を生成するケース
+```bash
+python main.py --model model/model.bin --noise true --visits 1000
+```
+
+着手に多様性を持たせたい場合に使います。ルートノードでのみ、正規化したPolicy $P$ にDirichlet Noise $\eta$ を混合します。
+
+$$
+P'(a) = 0.75P(a) + 0.25\eta(a), \qquad
+\eta \sim \operatorname{Dirichlet}(\alpha,\ldots,\alpha)
+$$
+
+各候補手のパラメータは $\alpha = 0.03 \times 361 / \mathrm{BOARD\_SIZE}^2$ です。計算には `board/constant.py` の `BOARD_SIZE` を使います。
 
 ## 学習済みモデルファイルについて
-学習済みのモデルファイルについては[こちら](https://github.com/kobanium/TamaGo/releases)から取得してください。modelフォルダ以下にmodel.binファイルを配置するとコマンドラインオプションの指定無しで動かせます。ニューラルネットワークの構造と学習済みモデルファイルが一致しないとロードできないので、取得したモデルファイルのリリースバージョンとTamaGoのバージョンが一致しているかに注意してください。  
-Version 0.6.3時点の教師あり学習版モデル(sl-model.bin)はGNUGo Level 10に対して約+420elo(勝率92.0%)程度の強さです。モンテカルロ木探索で1手あたり100回探索すると、Ray ver 9.0 10k playouts/moveに対して約+180elo(勝率73.8%)程度の強さです。  
-Version 0.6.0からネットワークの構造を変更したため、以前のバージョンの学習済みモデルファイルは利用できません。
+学習済みモデルは[リリースページ](https://github.com/kobanium/TamaGo/releases)からダウンロードできます。`model/model.bin` として保存すると、起動時に `--model` を省略できます。
+
+v0.12.0から、DualNetのモデルファイルを読み込むときに、フィルタ数・残差ブロック数・盤サイズを重みから自動判定します。64フィルタと128フィルタの切り替えには `--model` を使います。下記のモデルはどちらも9路盤用です。`--size` はモデルの盤サイズに合わせてください。
+
+Version 0.12.0で追加された2つのモデルファイルについて、探索回数ごとのCGOSのBayes ELOは以下の通りです。
+
+|   | ファイル名         | 1手あたりの探索回数 | Bayes ELO |
+|---|--------------------|---------------------|-----------|
+| 1 | rl-model-64x6.bin  |                 100 |      2440 |
+| 2 | rl-model-64x6.bin  |                1000 |      2600 |
+| 3 | rl-model-128x6.bin |                 100 |      2510 |
+| 4 | rl-model-128x6.bin |                1000 |      2800 |
+
+モデルを `model/` に元のファイル名で保存し、表の番号に対応するコマンドを実行してください。
+No.1
+```bash
+python3 main.py --visits 100 --komi 7.0 --superko true --cgos-mode true --noise true --model model/rl-model-64x6.bin
+```
+No.2
+```bash
+python3 main.py --visits 1000 --komi 7.0 --superko true --cgos-mode true --noise true --model model/rl-model-64x6.bin
+```
+No.3
+```bash
+python3 main.py --visits 100 --komi 7.0 --superko true --cgos-mode true --noise true --model model/rl-model-128x6.bin
+```
+No.4
+```bash
+python3 main.py --visits 1000 --komi 7.0 --superko true --cgos-mode true --noise true --model model/rl-model-128x6.bin
+```
 
 # How to execute supervised learning
 教師あり学習の実行方法については[こちら](supervised_learning.md)をご参照ください。

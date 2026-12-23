@@ -27,6 +27,8 @@ apt install gnugo
 | SELF_PLAY_VISITS | 每手棋使用的訪問數 | 16 | 必須大於 2 |
 | NUM_SELF_PLAY_WORKERS | 自對戰使用的 worker 數 | 4 | 請根據自身的 CPU 改變參數 |
 | NUM_SELF_PLAY_GAMES | 每回合自對戰的盤數 | 10000 | 數值太小容易學習到錯誤下法 |
+| NN_SELFPLAY_BATCH_SIZE | 非同步推論的批次大小 | 64 | 僅用於非同步自對戰。 |
+| SELF_PLAY_PASS_VALUE_PENALTY | 從停一手的 Q 值扣除的數值 | 0.1 | 設為 0 可停用。 |
 
 # 網路結構的定義
 
@@ -39,7 +41,7 @@ apt install gnugo
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | 定義 Policy Head |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | 定義 Value Head |
 
-如果你想改進網路結構，建議可以先簡單的提昇 filter 和 block 數目，它們定義在 dual_net.py 裡
+新模型採用 `DualNet` 的預設值（64 個濾波器、6 個殘差區塊）。若要變更新模型的結構，請修改 `nn/network/dual_net.py` 中建構子的 `filters` 和 `blocks` 預設值。載入現有模型時，程式會從權重自動判斷結構。自對戰與訓練的 `--size` 必須符合模型的棋盤大小。
 
 # TamaGo 的強化學習步驟
 
@@ -52,6 +54,41 @@ apt install gnugo
 
 可以直接用 [pipeline.sh](../../pipeline.sh) 執行整個過程。
 
+首次自對戰時，若沒有 `model/rl-model.bin`，程式會自動儲存隨機初始化的模型，供所有工作程序及第一輪訓練共用。若要使用現有模型，請先將它放在該路徑。若只剩下 `model/rl-state.ckpt`，請先還原對應的模型。
+
+## 執行強化學習流程
+
+請在 TamaGo 根目錄執行。每輪依序進行自對戰、選用的終局判定及訓練。任一步驟失敗時，腳本就會停止。
+
+使用預設值執行 100 輪
+
+```sh
+sh pipeline.sh
+```
+
+使用 CPU 執行一輪並略過 GNU Go
+
+```sh
+ROUNDS=1 USE_GPU=false USE_GNUGO=false sh pipeline.sh
+```
+
+| 環境變數 | 預設值 | 說明 |
+|---|---|---|
+| `ROUNDS` | `100` | 執行輪數，請指定正整數。 |
+| `USE_GPU` | `true` | 設為 `false` 時，自對戰與訓練都使用 CPU。 |
+| `USE_GNUGO` | `auto` | `auto` 僅在能找到 `gnugo` 時修正結果。`true` 要求安裝 GNU Go，`false` 略過修正。 |
+
+### 手動執行各步驟
+
+若不使用 GNU Go，請略過第二行。
+
+```bash
+python selfplay_main.py --save-dir archive --model model/rl-model.bin
+python get_final_status.py
+python train.py --rl true --kifu-dir archive
+```
+
+若只使用 CPU，請在第一行和第三行加上 `--use-gpu false`。訓練會更新 `model/rl-model.bin`，並將優化器狀態儲存到 `model/rl-state.ckpt`。
 
 ## 自對戰的參數選項([selfplay_main.py](../../selfplay_main.py))
 
@@ -62,16 +99,23 @@ apt install gnugo
 | `--num-data` | 每回合自對戰的盤數 | 5000 | NUM_SELF_PLAY_GAMES | |
 | `--size` | 棋盤大小 | 9 | 9 | |
 | `--use-gpu` | 是否使用 GPU | true | true | 數值 True 或 False |
-| `--visits` | 每手棋使用的訪問數 | 100 | SELF_PLAY_VISITS |訪問數值越高，則棋譜品質越好，但自對戰效率越差 |
+| `--visits` | 每手棋的搜尋次數（至少 2 次） | 100 | SELF_PLAY_VISITS | 預設為 16 次。 |
 | `--model` |  權重存放的路徑 | model/rl-model.bin | model/rl-model.bin | |
+| `--async-mode` | 啟用非同步批次推論 | true | true | 設為 false 可切換為同步模式。 |
+
+## 自對戰搜尋設定
+
+`--process` 設定工作程序數量上限（預設為 4）。每局配置的搜尋樹節點數為 `--visits` 的兩倍，預設為 32 個節點。非同步模式會在同一程序內合併多局的推論請求，同步模式則逐局執行。
+
+兩種模式都會在選擇落子和計算訓練目標（Improved Policy）時，從停一手的補全 Q 值扣除 `SELF_PLAY_PASS_VALUE_PENALTY`。這不會改變累積的 Value 或 Mixed Value。`--noise` 僅適用於 GTP 引擎。
 
 ## 訓練時的參數選項([train.py](../../train.py))
 
 | 選項 | 描述 | 設定範例 | 預設值 | 備註 |
 | --- | --- | --- | --- | --- |
-| `--kifu-dir` | 訓練時使用的棋譜的路徑 | /home/user/sgf_files | None | |
+| `--kifu-dir` | 自對戰編號目錄的上層路徑 | archive | None | 與 `--save-dir` 一致。 |
 | `--size` | 棋盤大小 | 9 | 9 |  |
 | `--use-gpu` | 是否使用 GPU | true | true |  true 或是 false. |
-| `--rl` | 是否為強化學習 | false | false |  |
-| `--window-size` | 學習時使用的資料數目（最新的優先讀取）  | 500000 | 300000 | |
+| `--rl` | 啟用強化學習 | true | false | 強化學習請指定 `true`。 |
+| `--window-size` | 目標棋譜數 | 500000 | 300000 | 由最新的編號開始整批讀取，總數可能超過指定值。 |
 

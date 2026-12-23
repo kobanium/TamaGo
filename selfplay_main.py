@@ -6,11 +6,35 @@ import os
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 import click
+import torch
+from nn.network.dual_net import DualNet
 from board.constant import BOARD_SIZE
 from selfplay.worker import selfplay_worker, selfplay_worker_async, display_selfplay_progress_worker
 from learning_param import SELF_PLAY_VISITS, NUM_SELF_PLAY_WORKERS, \
     NUM_SELF_PLAY_GAMES
+
+DEFAULT_MODEL = Path("model") / "rl-model.bin"
+
+
+def prepare_selfplay_model(model: str, board_size: int) -> None:
+    """初回のみ全ワーカと強化学習で共有する初期重みを保存する。"""
+    path = Path(model)
+    if path.is_file():
+        return
+    if path.absolute() != DEFAULT_MODEL.absolute():
+        raise click.ClickException(f"指定したモデルが見つかりません: {path}")
+    checkpoint = path.with_name("rl-state.ckpt")
+    if checkpoint.exists():
+        raise click.ClickException(f"{checkpoint} に対応する {path} を復元してください。")
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    network = DualNet(device=torch.device("cpu"), board_size=board_size)
+    with path.open("xb") as output:
+        torch.save(network.state_dict(), output)
+    click.echo(f"初期モデルを作成しました: {path}")
+
 
 # pylint: disable=R0913, R0914
 @click.command()
@@ -28,8 +52,8 @@ from learning_param import SELF_PLAY_VISITS, NUM_SELF_PLAY_WORKERS, \
     help=f"自己対戦時の探索回数。デフォルトは{SELF_PLAY_VISITS}。")
 @click.option('--async-mode', type=click.BOOL, default=True, \
     help="自己対戦時の非同期実行。デフォルトはTrue。")
-@click.option('--model', type=click.STRING, default=os.path.join("model", "rl-model.bin"), \
-    help="ニューラルネットワークのモデルファイルパス。デフォルトはmodelディレクトリ内のrl-model.bin。")
+@click.option('--model', type=click.STRING, default=str(DEFAULT_MODEL), \
+    help="ニューラルネットワークのモデルファイルパス。初回はmodel/rl-model.binがなければ自動生成。")
 def selfplay_main(save_dir: str, process: int, num_data: int, size: int, \
     use_gpu: bool, visits: int, model: str, async_mode: bool): # pylint: disable=R0917
     """自己対戦を実行する。
@@ -42,8 +66,9 @@ def selfplay_main(save_dir: str, process: int, num_data: int, size: int, \
         use_gpu (bool): GPU使用フラグ。デフォルトはTrue
         visits (int): 自己対戦実行時の探索回数。デフォルトはSELF_PLAY_VISITS。
         async_mode (bool): 自己対戦の非同期実行。デフォルトはTrue。
-        model (str): 使用するモデルファイルのパス。デフォルトはmodel/model.bin。
+        model (str): 使用するモデルファイルのパス。デフォルトはmodel/rl-model.bin。
     """
+    prepare_selfplay_model(model, size)
     file_index_list = list(range(1, num_data + 1))
     split_size = math.ceil(num_data / process)
     file_indice = [file_index_list[i:i+split_size] \
