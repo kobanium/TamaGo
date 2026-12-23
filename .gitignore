@@ -7,3 +7,6 @@ archive/*
 .coverage
 .eggs/
 *.egg-info/
+.venv/
+*.bak
+.pytest_cache/

@@ -1,6 +1,10 @@
 """深層学習に関するユーティリティ。
 """
-from typing import Dict, List, Protocol, Tuple
+from typing import (
+    Dict, List, Mapping, NamedTuple, Protocol, Tuple
+)
+import math
+import re
 import time
 import torch
 import numpy as np
@@ -26,6 +30,13 @@ class GoNet(Protocol):
         Args:
             input_plane (np.ndarray) : ニューラルネットワークの入力データ。
         """
+
+
+class NetworkConfig(NamedTuple):
+    """ニューラルネットワークの構成。"""
+    board_size: int
+    filters: int
+    blocks: int
 
 
 def get_torch_device(use_gpu: bool) -> torch.device:
@@ -166,13 +177,73 @@ def load_network(model_file_path: str, use_gpu: bool) -> DualNet:
         DualNet: パラメータロード済みのニューラルネットワーク。
     """
     device = get_torch_device(use_gpu=use_gpu)
-    network = DualNet(device)
-    network.to(device)
-    try:
-        network.load_state_dict(torch.load(model_file_path))
-    except: # pylint: disable=W0702
-        print(f"Failed to load {model_file_path}.")
+
+    network = restore_network(model_file_path, device)
+
     network.eval()
+
     torch.set_grad_enabled(False)
 
     return network
+
+
+def get_network_config(state_dict: Mapping[str, torch.Tensor]) -> NetworkConfig:
+    """モデルのパラメータからネットワーク構成を取得する。
+
+    Args:
+        state_dict (Mapping[str, torch.Tensor]): ニュラールネットワークパラメータ辞書。
+
+    Returns:
+        NetworkConfig: ニューラルネットワークパラメータ構成。
+    """
+    # フィルタ数の取得
+    conv_weight = state_dict["conv_layer.weight"]
+    filters = conv_weight.shape[0]
+
+    # Residual Blocks数の取得
+    block_indices = {
+        int(match.group(1))
+        for name in state_dict
+        if (match := re.fullmatch(
+            r"blocks\.(\d+)\.conv1\.weight", name
+        ))
+    }
+
+    blocks = len(block_indices)
+
+    if block_indices != set(range(blocks)):
+        raise ValueError(
+            f"Invalid residual block indices: {block_indices}"
+        )
+
+    # 碁盤サイズの取得
+    policy_weight = state_dict["policy_head.fc_layer.weight"]
+    num_points = policy_weight.shape[0] - 1
+
+    board_size = math.isqrt(num_points)
+
+    if board_size ** 2 != num_points:
+        raise ValueError("Invalid policy output size.")
+
+    return NetworkConfig(board_size=board_size, filters=filters, blocks=blocks)
+
+
+def restore_network(model_file_path: str, device: torch.device) -> DualNet:
+    """ニューラルネットワークをモデルファイルから復元する。
+
+    Args:
+        model_file_path (str): ニューラルネットワークモデルファイルパス。
+        device (torch.device): ニューラルネットワーク実行デバイス。
+
+    Returns:
+        DualNet: ニューラルネットワークのインスタンス。
+    """
+    state_dict = torch.load(model_file_path, map_location="cpu", weights_only=True)
+
+    config = get_network_config(state_dict)
+
+    network = DualNet(device=device, board_size=config.board_size, filters=config.filters, blocks=config.blocks)
+
+    network.load_state_dict(state_dict, strict=True)
+
+    return network.to(device)

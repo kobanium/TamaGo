@@ -18,7 +18,7 @@ from mcts.tree import MCTSTree
 from mcts.tree_async import MCTSTreeAsync
 from mcts.time_manager import TimeManager, TimeControl
 from nn.utility import load_network
-from learning_param import SELF_PLAY_VISITS, NN_SELFPLAY_BATCH_SIZE
+from learning_param import NN_SELFPLAY_BATCH_SIZE, SELF_PLAY_PASS_VALUE_PENALTY
 
 # pylint: disable=R0913,R0914,R0917
 def selfplay_worker(save_dir: str, model_file_path: str, index_list: List[int], \
@@ -41,7 +41,8 @@ def selfplay_worker(save_dir: str, model_file_path: str, index_list: List[int], 
 
     np.random.seed(random.choice(index_list))
 
-    mcts = MCTSTree(network, tree_size=SELF_PLAY_VISITS * 10)
+    mcts = MCTSTree(network, tree_size=visits * 2,
+                    pass_value_penalty=SELF_PLAY_PASS_VALUE_PENALTY)
     time_manager = TimeManager(TimeControl.CONSTANT_PLAYOUT, constant_visits=visits)
 
     max_moves = (board.get_board_size() ** 2) * 2
@@ -125,7 +126,7 @@ async def selfplay_worker_async_(save_dir: str, model_file_path: str, index_list
     network.training = False
     nneval = NNEval(network, NN_SELFPLAY_BATCH_SIZE)
 
-    async def run_one(fut: asyncio.Future, nneval: NNEval, index: int):
+    async def run_one(nneval: NNEval, index: int):
 
         board = GoBoard(board_size=size, komi=7.0, check_superko=True)
         init_board = GoBoard(board_size=size, komi=7.0, check_superko=True)
@@ -133,13 +134,13 @@ async def selfplay_worker_async_(save_dir: str, model_file_path: str, index_list
 
         np.random.seed(random.choice(index_list))
 
-        mcts = MCTSTreeAsync(nneval, tree_size=SELF_PLAY_VISITS * 10)
+        mcts = MCTSTreeAsync(nneval, tree_size=visits * 2,
+                             pass_value_penalty=SELF_PLAY_PASS_VALUE_PENALTY)
         time_manager = TimeManager(TimeControl.CONSTANT_PLAYOUT, constant_visits=visits)
 
         max_moves = (board.get_board_size() ** 2) * 2
 
         if os.path.isfile(os.path.join(save_dir, f"{index}.sgf")):
-            fut.set_result(False)
             return
 
         copy_board(board, init_board)
@@ -185,7 +186,6 @@ async def selfplay_worker_async_(save_dir: str, model_file_path: str, index_list
 
         record.set_index(index)
         record.write_record(winner, board.get_komi(), is_resign, score)
-        fut.set_result(True)
 
     async def eval_nn(nneval: NNEval, stop_event: asyncio.Event):
         """NNEvalのミニバッチ処理を非同期で実行する。"""
@@ -195,24 +195,23 @@ async def selfplay_worker_async_(save_dir: str, model_file_path: str, index_list
                 await asyncio.sleep(0.1)
 
     stop_event = asyncio.Event()
-    eval_task = asyncio.create_task(eval_nn(nneval, stop_event))
 
-    loop = asyncio.get_running_loop()
-    games = []
+    async with asyncio.TaskGroup() as group:
+        group.create_task(eval_nn(nneval, stop_event))
 
-    for index in index_list:
-        fut = loop.create_future()
-        asyncio.create_task(run_one(fut, nneval, index))
-        games.append(fut)
+        games = []
 
-        if len(games) >= NN_SELFPLAY_BATCH_SIZE * 10:
-            asyncio.gather(*games)
-            games = []
+        for index in index_list:
+            task = group.create_task(run_one(nneval, index))
+            games.append(task)
 
-    await asyncio.gather(*games)
+            if len(games) >= NN_SELFPLAY_BATCH_SIZE * 10:
+                await asyncio.gather(*games)
+                games = []
 
-    stop_event.set()
-    await eval_task
+        await asyncio.gather(*games)
+
+        stop_event.set()
 
 
 def display_selfplay_progress_worker(save_dir: str, num_data: int) -> NoReturn:

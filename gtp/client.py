@@ -32,7 +32,7 @@ class GtpClient: # pylint: disable=R0902,R0903
             use_gpu: bool, policy_move: bool, use_sequential_halving: bool, \
             komi: float, mode: TimeControl, visits: int, const_time: float, \
             time: float, batch_size: int, tree_size: int, cgos_mode: bool, \
-            animation_pv_wait: float, animation_move_wait:float
+            animation_pv_wait: float, animation_move_wait:float, dirichlet_noise: bool=False
     ):
         """Go Text Protocolクライアントの初期化をする。
 
@@ -118,7 +118,7 @@ class GtpClient: # pylint: disable=R0902,R0903
             self.network = load_network(model_file_path, use_gpu)
             self.use_network = True
             self.mcts = MCTSTree(network=self.network, batch_size=batch_size, \
-                tree_size=tree_size, cgos_mode=cgos_mode)
+                tree_size=tree_size, cgos_mode=cgos_mode, dirichlet_noise=dirichlet_noise)
         except FileNotFoundError:
             print_err(f"Model file {model_file_path} is not found")
         except RuntimeError:

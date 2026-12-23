@@ -37,7 +37,7 @@ SGFファイルに日本語が入っていない場合は文字コードはASCII
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | Policy Headの定義 |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | Value Headの定義 |
 
-ネットワークの構造を試行錯誤する場合は、まずはdual_net.pyで使用するResidual Blockの個数やfilters変数の値を変更して見ることをお勧めします。
+新規モデルは `DualNet` の既定値（64フィルタ、残差ブロック6個）で作成します。新規学習の構成を変更する場合は、`nn/network/dual_net.py` のコンストラクタ引数 `filters` と `blocks` の既定値を変更してください。
 
 # TamaGoの教師あり学習のプロセス
 TamaGoの教師あり学習のプロセスは下記の順番で実行されます。
@@ -54,7 +54,7 @@ TamaGoの教師あり学習のプロセスは下記の順番で実行されま�
 はデータ生成の再実行が必要になります。
 
 ## 教師ありの実行ステップ
-教師あり学習を実行する際には、dataディレクトリ以下のsl_data_*.npzファイルを8:2の割合で学習に使用する訓練データと学習の経過を評価するための検証データに分割します。データの分割の割合を変えたい場合は[learn.py](../../nn/learn.py)の下記コードの値を0.8を0.0から1.0の範囲で変更してください。
+教師あり学習を実行する際には、dataディレクトリ以下のsl_data_*.npzファイルを8:2の割合で学習に使用する訓練データと学習の経過を評価するための検証データに分割します。データの分割の割合を変えたい場合は[learn.py](../../nn/learn.py)の下記コードの `0.8` を変更し、訓練用と検証用の両方にファイルが残るようにしてください。
 
 ```
 train_data_set, test_data_set = split_train_test_set(data_set, 0.8)
@@ -65,6 +65,12 @@ train_data_set, test_data_set = split_train_test_set(data_set, 0.8)
 /home/user/sgf_files以下に教師データとして使用するSGFファイルを格納し、学習を実行する場合はTamaGoのホームディレクトリで下記コマンドを実行してください。
 ```
 python train.py --kifu-dir /home/user/sgf_files
+```
+
+CPUのみで学習する場合は、代わりに次のコマンドを実行します。
+
+```bash
+python train.py --kifu-dir /home/user/sgf_files --use-gpu false
 ```
 
 既にdataディレクトリにsl_data_*.npzファイルがあり、それらファイルを使用して学習を実行する場合は、TamaGoのホームディレクトリで下記コマンドを実行してください。

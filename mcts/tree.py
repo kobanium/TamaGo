@@ -27,15 +27,19 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
     """モンテカルロ木探索の実装クラス。
     """
     def __init__(self, network: DualNet, tree_size: int=MCTS_TREE_SIZE, \
-        batch_size: int=NN_BATCH_SIZE, cgos_mode: bool=False):
+        batch_size: int=NN_BATCH_SIZE, cgos_mode: bool=False, pass_value_penalty: float=0.0,
+        dirichlet_noise: bool=False):
         """MCTSTreeクラスのコンストラクタ。
 
         Args:
+            pass_value_penalty (float): Gumbel探索でパスのQから差し引く値。
             network (DualNet): 使用するニューラルネットワーク。
             tree_size (int, optional): 木を構成するノードの最大個数。デフォルトは65536。
             batch_size (int, optional): ニューラルネットワークの前向き伝搬処理のミニバッチサイズ。デフォルトはNN_BATCH_SIZE。
         """
-        super().__init__(tree_size=tree_size, batch_size=batch_size, cgos_mode=cgos_mode)
+        super().__init__(tree_size=tree_size, batch_size=batch_size,
+                         cgos_mode=cgos_mode, pass_value_penalty=pass_value_penalty,
+                         dirichlet_noise=dirichlet_noise)
         self.network = network
         self.batch_queue = BatchQueue()
 
@@ -226,7 +230,7 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
             _, pm2, _ = board.record.get(board.moves - 2)
             if pm1 == PASS and pm2 == PASS:
                 expand_threshold = 10000000
-
+                
         if self.node[current_index].children_visits[next_index] \
             + self.node[current_index].children_virtual_loss[next_index] < expand_threshold + 1:
             if self.node[current_index].children_index[next_index] == NOT_EXPANDED:
@@ -263,13 +267,11 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
             for i, pos in enumerate(board.onboard_pos):
                 policy_dict[pos] = policy[i]
             policy_dict[PASS] = policy[board.get_board_size() ** 2]
-            if use_logit:
-                policy_dict[PASS] -= 0.5
             policy_data.append(policy_dict)
 
         for policy, value_dist, path, node_index in zip(policy_data, \
             value_data, self.batch_queue.path, self.batch_queue.node_index):
-            self.node[node_index].update_policy(policy)
+            self.update_node_policy(node_index, policy, use_logit)
             self.node[node_index].set_raw_value(value_dist[1] * 0.5 + value_dist[2])
 
             if path:
@@ -314,7 +316,7 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
 
         # 最善の手を取得
         root = self.node[self.current_root]
-        next_index = root.select_move_by_sequential_halving_for_root(PLAYOUTS)
+        next_index = root.select_final_action_by_sequential_halving()
 
         # 勝率に基づいて投了するか否かを決める
         value = root.calculate_value_evaluation(next_index)
@@ -326,11 +328,13 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
         if not never_resign and value < 0.05:
             return RESIGN
 
+        root.print_visits_count(board)
+
         return root.get_child_move(next_index)
 
 
     def search_by_sequential_halving(self, board: GoBoard, color: Stone, \
-        threshold: int) -> None:
+        threshold: int,) -> None:
         """指定された探索回数だけSequential Halving探索を実行する。
 
         Args:
@@ -338,23 +342,56 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
             color (Stone): 評価したい局面の手番の色。
             threshold (int): 実行する探索回数。
         """
+        if threshold <= 0:
+            raise ValueError("threshold must be positive")
+
+        root = self.node[self.current_root]
+
+        if root.get_num_children() <= 0:
+            raise RuntimeError("Root has no children")
+
+        if root.node_visits != 0:
+            raise RuntimeError("Sequential Halving must start from a fresh root")
+
+        if self.batch_queue.node_index:
+            raise RuntimeError("Evaluation queue must be empty before search")
+
         search_board = copy.deepcopy(board)
 
-        num_root_children = self.node[self.current_root].get_num_children()
-        base_num_considered = num_root_children \
-            if num_root_children < MAX_CONSIDERED_NODES else MAX_CONSIDERED_NODES
+        base_num_considered = min(root.get_num_children(), MAX_CONSIDERED_NODES)
+
         search_control_dict = get_candidates_and_visit_pairs(base_num_considered, threshold)
 
-        for num_considered, max_count in search_control_dict.items():
-            for count_threshold in range(max_count):
-                for _ in range(num_considered):
-                    copy_board(search_board, board)
-                    start_color = color
+        # 生存候補の、段階開始時点での累積訪問回数。
+        visit_offset = 0
 
-                    # 探索する
-                    self.search_sequential_halving(search_board, start_color, \
-                        self.current_root, [], count_threshold + 1)
-            self.process_mini_batch(search_board, use_logit=True)
+        for num_considered, num_rounds in search_control_dict.items():
+            for round_index in range(num_rounds):
+                considered_visit = visit_offset + round_index
+
+                for _ in range(num_considered):
+                    copy_board(dst=search_board, src=board)
+
+                    self.search_sequential_halving(
+                        search_board,
+                        color,
+                        self.current_root,
+                        [],
+                        considered_visit,
+                    )
+
+                # この段階で予約した探索をまとめて評価する。
+                if self.batch_queue.node_index:
+                    self.process_mini_batch(search_board, use_logit=True)
+
+                if root.virtual_loss != 0:
+                    raise RuntimeError("Pending root simulations remain after round")
+
+            # 次の段階は、今回増えた回数から開始する。
+            visit_offset += num_rounds
+
+            if root.virtual_loss != 0:
+                raise RuntimeError("Pending root simulations remain after stage")
 
 
     def search_sequential_halving(self, board: GoBoard, color: Stone, current_index: int, \
@@ -370,7 +407,7 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
         """
         current_node = self.node[current_index]
         if current_index == self.current_root:
-            next_index = current_node.select_move_by_sequential_halving_for_root(count_threshold)
+            next_index = current_node.select_root_action_for_considered_visit(count_threshold)
         else:
             next_index = current_node.select_move_by_sequential_halving_for_node()
         next_move = self.node[current_index].get_child_move(next_index)
@@ -382,14 +419,12 @@ class MCTSTree(MCTSTreeBase): # pylint: disable=R0902
 
         self.node[current_index].add_virtual_loss(next_index)
 
-        if self.node[current_index].children_visits[next_index] < 1:
-            # ニューラルネットワークの計算
+        next_node_index = current_node.get_child_index(next_index)
+
+        if next_node_index == NOT_EXPANDED:
+            next_node_index = self.expand_node(board, color)
+            current_node.set_child_index(next_index, next_node_index)
             input_plane = generate_input_planes(board, color)
-            next_node_index = self.node[current_index].get_child_index(next_index)
             self.batch_queue.push(input_plane, path, next_node_index)
         else:
-            if self.node[current_index].get_child_index(next_index) == NOT_EXPANDED:
-                child_index = self.expand_node(board, color)
-                self.node[current_index].set_child_index(next_index, child_index)
-            next_node_index = self.node[current_index].get_child_index(next_index)
             self.search_sequential_halving(board, color, next_node_index, path, count_threshold)

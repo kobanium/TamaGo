@@ -47,3 +47,6 @@ NUM_SELF_PLAY_GAMES = 10000
 
 # 非同期実行自己対戦時のニューラルネットワークのミニバッチサイズ
 NN_SELFPLAY_BATCH_SIZE = 64
+
+# 自己対戦のGumbel探索でパスのQから差し引く値。0で補正なし。
+SELF_PLAY_PASS_VALUE_PENALTY = 0.1

@@ -2,7 +2,7 @@
 
 此篇是關於如何使用 TamaGo 的監督學習系統。
 
-#前置作業
+# 前置作業
 
 TamaGo 可以使用 SGF 格式的棋譜作為訓練資料，關於 SGF 的更多資訊請看[這裡](https://www.red-bean.com/sgf/)。所使用的棋譜必須符合以下條件
 
@@ -37,7 +37,7 @@ TamaGo 可以使用 SGF 格式的棋譜作為訓練資料，關於 SGF 的更多
 | [nn/network/head/policy_head.py](../../nn/network/head/policy_head.py) | 定義 Policy Head |
 | [nn/network/head/value_head.py](../../nn/network/head/value_head.py) | 定義 Value Head |
 
-如果你想改進網路結構，建議可以先簡單的提昇 filter 和 block 數目，它們定義在 dual_net.py 裡
+新模型採用 `DualNet` 的預設值（64 個濾波器、6 個殘差區塊）。若要變更新模型的結構，請修改 `nn/network/dual_net.py` 中建構子的 `filters` 和 `blocks` 預設值。
 
 # TamaGo 的監督學習步驟
 
@@ -67,6 +67,12 @@ train_data_set, test_data_set = split_train_test_set(data_set, 0.8)
 
 ```
 python train.py --kifu-dir /home/user/sgf_files
+```
+
+若只使用 CPU，請改用下列指令。
+
+```bash
+python train.py --kifu-dir /home/user/sgf_files --use-gpu false
 ```
 
 如果已經有 ```sl_data_*.npz``` 檔案，則不需要指定路徑
